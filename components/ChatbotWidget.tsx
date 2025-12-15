@@ -1,169 +1,112 @@
+// components/ChatbotWidget.tsx
 "use client";
 
-import { useState, useEffect, useRef } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { CHATBOT_CONFIG } from "../chatbot/config";
-import { FAQS, FAQ } from "../chatbot/data";
+import { useState, useMemo } from "react";
+import {
+  FLOW_CONFIG,
+  NEXT_STEP,
+  type FlowStep,
+  type FlowOption,
+} from "../chatbot/flow";
 
-type Message = {
-  sender: "bot" | "user";
-  text: string;
-};
+type Answers = Partial<Record<FlowStep, string>>;
+
+// ✅ RICHTIGE TERMINSEITE
+const CALENDAR_URL =
+  "https://belaforma.de/jetzt-persoenlichen-beratungstermin-vereinbaren/";
 
 export default function ChatbotWidget() {
-  const [open, setOpen] = useState(false);
-  const [messages, setMessages] = useState<Message[]>([
-    { sender: "bot", text: CHATBOT_CONFIG.welcome },
-  ]);
-  const [input, setInput] = useState("");
+  const [step, setStep] = useState<FlowStep>("INTRO");
+  const [answers, setAnswers] = useState<Answers>({});
+  const [transitioning, setTransitioning] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
 
-  const endRef = useRef<HTMLDivElement | null>(null);
+  const current = useMemo(() => FLOW_CONFIG[step], [step]);
 
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+  function handleSelect(option: FlowOption) {
+    if (transitioning) return;
 
- const sendMessage = () => {
-  if (!input.trim()) return;
+    setTransitioning(true);
 
-  const userMessage = input.toLowerCase();
+    setAnswers((prev) => ({
+      ...prev,
+      [step]: option.value,
+    }));
 
-const normalized = userMessage.toLowerCase();
+    const next = NEXT_STEP[step];
 
-const match = FAQS.find((faq) => {
-  // 1. Keywords müssen passen
-  const keywordMatch = faq.keywords.some((k) =>
-    normalized.includes(k)
-  );
-
-  if (!keywordMatch) return false;
-
-  // 2. Intent-spezifische Trigger
-  if (faq.intent === "costs") {
-    return normalized.includes("kost") || normalized.includes("preis");
+    setTimeout(() => {
+      setStep(next);
+      setTransitioning(false);
+    }, 250);
   }
 
-  if (faq.intent === "risks") {
-    return normalized.includes("risiko") || normalized.includes("gefähr");
+  async function handleRequest(type: "appointment" | "callback") {
+    if (submitted) return;
+    setSubmitted(true);
+
+    await fetch("/api/qualification", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        answers,
+        intent: type,
+      }),
+    });
+
+    if (type === "appointment") {
+      window.open(CALENDAR_URL, "_blank");
+    }
   }
-
-  if (faq.intent === "durability") {
-    return (
-      normalized.includes("wie lange") ||
-      normalized.includes("halt")
-    );
-  }
-
-  if (faq.intent === "suitability") {
-    return (
-      normalized.includes("sinn") ||
-      normalized.includes("geeignet") ||
-      normalized.includes("für mich")
-    );
-  }
-
-  if (faq.intent === "definition") {
-    return (
-      normalized.startsWith("was ist") ||
-      normalized.startsWith("was bedeutet")
-    );
-  }
-
-  // Fallback: allgemeines Match
-  return true;
-});
-
-  setMessages((prev) => [
-    ...prev,
-    { sender: "user", text: input },
-    {
-      sender: "bot",
-      text: match
-        ? match.answer +
-          (match.medicalSafe
-            ? "\n\nHinweis: Diese Information ersetzt kein ärztliches Beratungsgespräch."
-            : "")
-        : "Gerne gebe ich Ihnen eine erste allgemeine Orientierung. Für eine individuelle medizinische Einschätzung ist ein persönliches Gespräch erforderlich.",
-    },
-  ]);
-
-  setInput("");
-};
-
 
   return (
-    <div className="fixed bottom-6 right-6 z-50">
-      {/* Floating Button */}
-      <motion.button
-        whileHover={{ scale: 1.05 }}
-        whileTap={{ scale: 0.95 }}
-        onClick={() => setOpen(!open)}
-        className="rounded-full bg-bela-primary px-5 py-3 text-white shadow-soft"
-      >
-        {open ? "Schließen" : "Beratung starten"}
-      </motion.button>
+    <div className="fixed bottom-6 right-6 w-[360px] rounded-2xl bg-[#f6efe6] shadow-2xl">
+      <div className="px-5 py-4 border-b border-black/10">
+        <p className="text-sm font-semibold text-black">
+          Bela Forma – Digitale Vorab-Qualifizierung
+        </p>
+      </div>
 
-      {/* Chat Window */}
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            initial={{ opacity: 0, y: 20, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 20, scale: 0.98 }}
-            transition={{ duration: 0.25, ease: "easeOut" }}
-            className="mt-4 flex h-[520px] w-[360px] flex-col overflow-hidden rounded-2xl bg-bela-panel shadow-soft"
+      <div className="px-5 py-6">
+        <p
+          className={`mb-6 text-[15px] leading-relaxed text-black transition-opacity duration-200 ${
+            transitioning ? "opacity-0" : "opacity-100"
+          }`}
+        >
+          {current.question}
+        </p>
+
+        <div className="space-y-3">
+          {current.options.map((opt) => (
+            <button
+              key={opt.value}
+              onClick={() => handleSelect(opt)}
+              disabled={transitioning}
+              className="w-full rounded-xl bg-[#c8a86d] px-4 py-3 text-sm font-medium text-white transition hover:bg-[#b8985f] active:scale-[0.98]"
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {step === "END" && (
+        <div className="px-5 pb-5 pt-2 space-y-3">
+          <button
+            onClick={() => handleRequest("appointment")}
+            className="w-full rounded-xl bg-[#c8a86d] px-4 py-3 text-sm font-medium text-white hover:bg-[#b8985f]"
           >
-            {/* Header */}
-            <div className="border-b px-4 py-3">
-              <p className="text-sm font-semibold text-bela-text">
-                {CHATBOT_CONFIG.title}
-              </p>
-              <p className="text-xs text-bela-muted">
-                Digitale Erstberatung
-              </p>
-            </div>
+            Termin vereinbaren
+          </button>
 
-            {/* Messages */}
-            <div className="flex-1 space-y-3 overflow-y-auto bg-bela-bg px-4 py-4 text-sm">
-              {messages.map((msg, i) => (
-                <div
-                  key={i}
-                  className={`max-w-[85%] rounded-xl px-4 py-2 ${
-                    msg.sender === "user"
-                      ? "ml-auto bg-bela-primary text-white"
-                      : "bg-white text-bela-text shadow"
-                  }`}
-                >
-                  {msg.text}
-                </div>
-              ))}
-              <div ref={endRef} />
-            </div>
-
-            {/* Input */}
-            <div className="border-t bg-white px-3 py-3">
-              <div className="flex gap-2">
-                <input
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && sendMessage()}
-                  placeholder="Ihre Frage..."
-                  className="flex-1 rounded-full border px-4 py-2 text-sm outline-none focus:ring-2 focus:ring-bela-primary"
-                />
-                <button
-                  onClick={sendMessage}
-                  className="rounded-full bg-bela-primary px-4 py-2 text-sm text-white"
-                >
-                  Senden
-                </button>
-              </div>
-              <p className="mt-2 text-center text-[10px] text-bela-muted">
-                {CHATBOT_CONFIG.disclaimer}
-              </p>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          <button
+            onClick={() => handleRequest("callback")}
+            className="w-full rounded-xl border border-black/20 bg-white px-4 py-3 text-sm font-medium text-black hover:bg-black/5"
+          >
+            Telefonische Kontaktaufnahme wünschen
+          </button>
+        </div>
+      )}
     </div>
   );
 }
