@@ -1,4 +1,3 @@
-// components/ChatbotWidget.tsx
 "use client";
 
 import { useState, useMemo } from "react";
@@ -20,6 +19,9 @@ export default function ChatbotWidget() {
   const [answers, setAnswers] = useState<Answers>({});
   const [transitioning, setTransitioning] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+
+  // ✅ NEU: Bestätigungsnachricht für Callback
+  const [finalMessage, setFinalMessage] = useState<string | null>(null);
 
   const current = useMemo(() => FLOW_CONFIG[step], [step]);
 
@@ -57,6 +59,13 @@ export default function ChatbotWidget() {
     if (type === "appointment") {
       window.open(CALENDAR_URL, "_blank");
     }
+
+    // ✅ NEU: Sichtbare Bestätigung für telefonische Kontaktaufnahme
+    if (type === "callback") {
+      setFinalMessage(
+        "Vielen Dank. Ihr Wunsch nach telefonischer Kontaktaufnahme wurde an die Praxis übermittelt. Das Team meldet sich zeitnah bei Ihnen."
+      );
+    }
   }
 
   return (
@@ -90,7 +99,7 @@ export default function ChatbotWidget() {
         </div>
       </div>
 
-      {step === "END" && (
+      {step === "END" && !finalMessage && (
         <div className="px-5 pb-5 pt-2 space-y-3">
           <button
             onClick={() => handleRequest("appointment")}
@@ -105,6 +114,15 @@ export default function ChatbotWidget() {
           >
             Telefonische Kontaktaufnahme wünschen
           </button>
+        </div>
+      )}
+
+      {/* ✅ NEU: Abschluss-Feedback nach Callback */}
+      {finalMessage && (
+        <div className="px-5 pb-5">
+          <p className="rounded-xl bg-white px-4 py-3 text-sm text-black border border-black/10">
+            {finalMessage}
+          </p>
         </div>
       )}
     </div>
